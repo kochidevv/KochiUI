@@ -5,7 +5,7 @@ local Window = Library:CreateWindow({
     Title = "Kochi",
     Subtitle = "Test HUD",
     OverlayText = "idle · carry 0 of 8 · stolen 0", -- sengaja diisi buat ngetes, gak bakal muncul
-    StartMinimized = true,
+    ShowOnStart = false,
     CollapsibleSections = false, -- AddSection jadi label biasa
 })
 
