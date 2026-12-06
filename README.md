@@ -48,8 +48,25 @@ Window:SetStatus("online")
 Window:SetFooter("Member")
 ```
 
-Opsi `CreateWindow`: `Title`, `Subtitle`, `Size`, `Logo`, `Background`, `FooterName`, `Footer`, `RoleColor`, `StartMinimized`, `OverlayText`, `CollapsibleSections`.
+Opsi `CreateWindow`: `Title`, `Subtitle`, `Size`, `Logo`, `Background`, `FooterName`, `Footer`, `RoleColor`, `ShowOnStart`, `KeepGroupOpen`, `Lite`, `OverlayText`, `CollapsibleSections`.
 
 ## Lisensi
 
 MIT, bebas dipakai dan dimodifikasi.
+
+## Performa
+
+KochiUI dibuat ringan buat dipakai sambil main:
+
+- Teks FPS/ping cuma diupdate kalau kelihatan, dan hitungan FPS berhenti pas UI di-destroy.
+- Drag dan resize cuma "dengerin" mouse saat lagi ditarik, bukan terus-terusan.
+- Icon digambar dengan lebih sedikit instance, dan efek kaca cuma 1 layer.
+- Group dan window ketutup dari awal, jadi yang dirender cuma yang kelihatan.
+- Library icon dari internet nggak di-load otomatis (`Library.AutoLoadIcons = false`).
+
+Mau paling ringan, pakai `Lite = true` di `CreateWindow`. Efek glow, highlight, dan border gradasi dimatiin:
+
+```lua
+Library:CreateWindow({ Title = "Hub", Lite = true })
+```
+
