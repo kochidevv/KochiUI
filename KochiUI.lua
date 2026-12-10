@@ -91,6 +91,7 @@ function Draw.right(p, color) Line(p, 7.75, 5.75, 6.3, 45, color); Line(p, 7.75,
 function Draw.check(p, color) Line(p, 5.2, 9.2, 4.5, 45, color, 1.8); Line(p, 9.7, 7.6, 9, -48, color, 1.8) end
 function Draw.x(p, color) Line(p, 8, 8, 12, 45, color); Line(p, 8, 8, 12, -45, color) end
 function Draw.minus(p, color) Line(p, 8, 8, 11, 0, color) end
+function Draw.menu(p, color) Line(p, 8, 4, 11, 0, color, 1.5); Line(p, 8, 8, 11, 0, color, 1.5); Line(p, 8, 12, 11, 0, color, 1.5) end
 function Draw.search(p, color) Ring(p, 1.5, 1.5, 10, 10, color); Line(p, 12.2, 12.2, 5, 45, color) end
 function Draw.globe(p, color) Ring(p, 1, 1, 14, 14, color); Ring(p, 5, 1, 6, 14, color, 1.2); Line(p, 8, 8, 14, 0, color, 1.2) end
 function Draw.bell(p, color)
@@ -1813,7 +1814,7 @@ function Draw.bank(p, c)
 end
 
 -- pemilih icon otomatis: nama icon -> alias -> kata kunci (nama icon / nama tab) -> fallback ---
-local IconSkip = { chevron = true, down = true, up = true, updown = true, right = true, x = true, minus = true, check = true }
+local IconSkip = { chevron = true, down = true, up = true, updown = true, right = true, x = true, minus = true, check = true, menu = true }
 local IconNames = {}
 for k, v in pairs(Draw) do if type(v) == "function" and not IconSkip[k] then IconNames[k] = true end end
 local IconAlias = {
@@ -2271,16 +2272,48 @@ function Library:CreateWindow(opt)
 	gui.Parent = GetParent()
 	Window.Gui = gui
 
-	notifyHolder = New("Frame", { Size = UDim2.new(0, 260, 1, -20), Position = UDim2.new(1, -270, 0, 10), BackgroundTransparency = 1, Parent = gui }, {
+	-- deteksi layar HP / Android otomatis (auto-fit tanpa kepotong)
+	local function getViewport()
+		local cam = workspace.CurrentCamera
+		if cam and cam.ViewportSize.X > 0 and cam.ViewportSize.Y > 0 then return cam.ViewportSize end
+		if gui.AbsoluteSize.X > 0 and gui.AbsoluteSize.Y > 0 then return gui.AbsoluteSize end
+		return Vector2.new(1280, 720)
+	end
+	local vp0 = getViewport()
+	local isMobile = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled) or vp0.X <= 860 or vp0.Y <= 500
+	Window.IsMobile = isMobile
+
+	local notifW = isMobile and 210 or 260
+	notifyHolder = New("Frame", { Size = UDim2.new(0, notifW, 1, -20), Position = UDim2.new(1, -(notifW + 10), 0, 10), BackgroundTransparency = 1, Parent = gui }, {
 		New("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 
-	local size = opt.Size or UDim2.fromOffset(800, 520)
+	local reqSize = opt.Size or UDim2.fromOffset(800, 520)
+	local function calcWinSize(vp)
+		local w, h = reqSize.X.Offset, reqSize.Y.Offset
+		if isMobile or vp.X < w + 24 or vp.Y < h + 24 then
+			w = math.clamp(math.floor(vp.X * 0.88), 320, math.min(w, math.max(320, vp.X - 20)))
+			h = math.clamp(math.floor(vp.Y * 0.84), 240, math.min(h, math.max(240, vp.Y - 20)))
+		end
+		return UDim2.fromOffset(w, h)
+	end
+	local size = calcWinSize(vp0)
 	local main = New("Frame", {
 		Size = size, Position = UDim2.new(0.5, -size.X.Offset / 2, 0.5, -size.Y.Offset / 2),
 		BackgroundColor3 = C(255, 255, 255), BackgroundTransparency = opt.Transparency or Theme.WindowAlpha, ClipsDescendants = true, Parent = gui,
 	}, { Corner(12), Stroke() })
 	Window.Main = main
+	-- jaga ukuran tetap pas kalau layar HP dirotasi / di-resize
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		local vp = getViewport()
+		if vp.X <= 0 or vp.Y <= 0 then return end
+		local mw, mh = main.AbsoluteSize.X, main.AbsoluteSize.Y
+		if mw > vp.X - 12 or mh > vp.Y - 12 then
+			local ns = calcWinSize(vp)
+			main.Size = ns
+			main.Position = UDim2.new(0.5, -ns.X.Offset / 2, 0.5, -ns.Y.Offset / 2)
+		end
+	end)
 	-- background glossy: grafit gelap -> hitam, ada highlight perak di pojok kiri atas
 	New("UIGradient", { Rotation = 32, Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, C(108, 110, 124)), ColorSequenceKeypoint.new(0.16, C(54, 55, 63)), ColorSequenceKeypoint.new(0.38, C(20, 20, 24)),
@@ -2311,9 +2344,10 @@ function Library:CreateWindow(opt)
 		New("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = opt.Background, ImageTransparency = opt.BackgroundImageTransparency or 0.75, ScaleType = Enum.ScaleType.Crop, Parent = main }, { Corner(12) })
 	end
 
-	-- sidebar
+	-- sidebar (lebih ramping di HP & bisa di-hide lewat tombol menu)
+	local sbW = isMobile and 126 or 158
 	local sbAlpha = opt.SidebarTransparency or 0
-	local sidebar = New("Frame", { Size = UDim2.new(0, 158, 1, 0), BackgroundColor3 = Theme.Sidebar, BackgroundTransparency = sbAlpha, BorderSizePixel = 0, Parent = main }, { Corner(12) })
+	local sidebar = New("Frame", { Size = UDim2.new(0, sbW, 1, 0), BackgroundColor3 = Theme.Sidebar, BackgroundTransparency = sbAlpha, BorderSizePixel = 0, ClipsDescendants = true, Parent = main }, { Corner(12) })
 	New("Frame", { Size = UDim2.new(0, 20, 1, 0), Position = UDim2.new(1, -20, 0, 0), BackgroundColor3 = Theme.Sidebar, BackgroundTransparency = sbAlpha, BorderSizePixel = 0, Parent = sidebar })
 	New("Frame", { Size = UDim2.new(0, 1, 1, 0), Position = UDim2.new(1, -1, 0, 0), BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = sidebar })
 
@@ -2366,13 +2400,23 @@ function Library:CreateWindow(opt)
 	end
 
 	-- content / topbar
-	local content = New("Frame", { Position = UDim2.fromOffset(158, 0), Size = UDim2.new(1, -158, 1, 0), BackgroundTransparency = 1, Parent = main })
-	local top = New("Frame", { Size = UDim2.new(1, 0, 0, 50), BackgroundTransparency = 1, Parent = content })
+	local topH = isMobile and 42 or 50
+	local content = New("Frame", { Position = UDim2.fromOffset(sbW, 0), Size = UDim2.new(1, -sbW, 1, 0), BackgroundTransparency = 1, Parent = main })
+	local top = New("Frame", { Size = UDim2.new(1, 0, 0, topH), BackgroundTransparency = 1, Parent = content })
 	New("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = top })
 	MakeDraggable(top, main)
 
+	local sbOpen = true
+	local function setSidebarOpen(v)
+		sbOpen = v
+		local w = v and sbW or 0
+		Tween(sidebar, { Size = UDim2.new(0, w, 1, 0) }, 0.18)
+		Tween(content, { Position = UDim2.fromOffset(w, 0), Size = UDim2.new(1, -w, 1, 0) }, 0.18)
+	end
+	function Window:ToggleSidebar() setSidebarOpen(not sbOpen) end
+
 	-- resize manual: tarik pojok kanan-bawah (atau pinggir kanan / bawah) -----
-	local minSize = opt.MinSize or Vector2.new(520, 320)
+	local minSize = opt.MinSize or (isMobile and Vector2.new(300, 220) or Vector2.new(520, 320))
 	local maxSize = opt.MaxSize or Vector2.new(1200, 800)
 	local function MakeResizer(handle, fx, fy)
 		handle.InputBegan:Connect(function(i)
@@ -2403,10 +2447,19 @@ function Library:CreateWindow(opt)
 	local edgeB = New("Frame", { Size = UDim2.new(1, -28, 0, 6), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 1, 0), BackgroundTransparency = 1, Active = true, ZIndex = 49, Parent = main })
 	MakeResizer(edgeB, 0, 1)
 
-	local pageTitle = Label({ Text = "Home", FontFace = BOLD, TextSize = 15, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(0, 140, 1, 0), Parent = top })
+	local showMenuBtn = isMobile or opt.SidebarToggle == true
+	if showMenuBtn then
+		local mb = New("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromOffset(30, 30), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Parent = top })
+		local mic = DrawIcon("menu", Theme.SubText); mic.AnchorPoint = Vector2.new(0.5, 0.5); mic.Position = UDim2.fromScale(0.5, 0.5); mic.Parent = mb
+		mb.MouseEnter:Connect(function() Recolor(mic, Theme.Text) end)
+		mb.MouseLeave:Connect(function() Recolor(mic, Theme.SubText) end)
+		mb.MouseButton1Click:Connect(function() setSidebarOpen(not sbOpen) end)
+	end
+	local pageTitle = Label({ Text = "Home", FontFace = BOLD, TextSize = isMobile and 14 or 15, Position = UDim2.fromOffset(showMenuBtn and 42 or 16, 0), Size = UDim2.new(0, isMobile and 110 or 140, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = top })
 
 	local function iconBtn(name, xOff, cb)
-		local b = New("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromOffset(24, 24), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, xOff, 0.5, 0), Parent = top })
+		local hitSz = isMobile and 32 or 24
+		local b = New("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromOffset(hitSz, hitSz), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, xOff, 0.5, 0), Parent = top })
 		local ic = DrawIcon(name, Theme.SubText); ic.AnchorPoint = Vector2.new(0.5, 0.5); ic.Position = UDim2.fromScale(0.5, 0.5); ic.Parent = b
 		b.MouseEnter:Connect(function() Recolor(ic, Theme.Text) end)
 		b.MouseLeave:Connect(function() Recolor(ic, Theme.SubText) end)
@@ -2439,7 +2492,7 @@ function Library:CreateWindow(opt)
 	local gl = DrawIcon("globe", C(255, 255, 255)); gl.LayoutOrder = 1; gl.Parent = lang
 	Label({ Text = opt.Lang or "EN", FontFace = BOLD, TextSize = 12, TextColor3 = C(255, 255, 255), Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2, Parent = lang })
 
-	local pages = New("Frame", { Position = UDim2.fromOffset(0, 51), Size = UDim2.new(1, 0, 1, -51), BackgroundTransparency = 1, Parent = content })
+	local pages = New("Frame", { Position = UDim2.fromOffset(0, topH + 1), Size = UDim2.new(1, 0, 1, -(topH + 1)), BackgroundTransparency = 1, Parent = content })
 
 	function Window:SetStatus(t) statusLbl.Text = t end
 	function Window:SetFooter(t) opt.Footer = t end
@@ -2448,8 +2501,8 @@ function Library:CreateWindow(opt)
 
 	-- overlay HUD (FPS / ping / teks) : tetap tampil walau menu di-hide
 	local Stats = game:GetService("Stats")
-	local hud = New("Frame", { Size = UDim2.new(0, 0, 0, 36), AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.1, Visible = false, Parent = gui },
-		{ Corner(12), Stroke(), Pad(16, 0, 18, 0), New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	local hud = New("Frame", { Size = UDim2.new(0, 0, 0, isMobile and 32 or 36), AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.1, Visible = false, Parent = gui },
+		{ Corner(12), Stroke(), Pad(isMobile and 12 or 16, 0, isMobile and 14 or 18, 0), New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
 	local hudLogo = New(logoSrc and "ImageLabel" or "Frame", { Size = UDim2.fromOffset(24, 24), BackgroundColor3 = Theme.Hover, BackgroundTransparency = logoSrc and 1 or 0, LayoutOrder = 1, Parent = hud }, { Corner(6) })
 	if logoSrc then hudLogo.Image = logoSrc; hudLogo.ScaleType = Enum.ScaleType.Fit else
 		Label({ Text = string.upper(string.sub(opt.Title or "M", 1, 1)), FontFace = BOLD, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Parent = hudLogo })
@@ -2730,14 +2783,15 @@ function Library:CreateWindow(opt)
 				return S
 			end
 
+			local fieldW = isMobile and 142 or 220
 			function T:AddInput(o)
 				local h = HeadH(o)
 				local r = Row(h, o.Name)
-				Titles(r, o, h, 230)
+				Titles(r, o, h, fieldW + 10)
 				local tb = New("TextBox", {
 					Text = o.Default or "", PlaceholderText = o.Placeholder or "...", PlaceholderColor3 = Theme.SubText, ClearTextOnFocus = false,
 					FontFace = SEMI, TextSize = 12, TextColor3 = Theme.Text, TextXAlignment = Enum.TextXAlignment.Left, BackgroundColor3 = Theme.Field,
-					Size = UDim2.fromOffset(220, 34), Position = UDim2.new(1, -234, 0.5, -17), Parent = r,
+					Size = UDim2.fromOffset(fieldW, 34), Position = UDim2.new(1, -(fieldW + 14), 0.5, -17), Parent = r,
 				}, { Corner(8), Stroke(), Pad(12, 0, 12, 0) })
 				tb.FocusLost:Connect(function()
 					if o.Flag then Library.Flags[o.Flag] = tb.Text end
@@ -2751,9 +2805,9 @@ function Library:CreateWindow(opt)
 				local multi = o.Multi or false
 				local headH = HeadH(o)
 				local r = Row(headH, o.Name); r.ClipsDescendants = true
-				Titles(r, o, headH, 230)
+				Titles(r, o, headH, fieldW + 10)
 
-				local btn = New("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(220, 34), Position = UDim2.new(1, -234, 0, (headH - 34) / 2), BackgroundColor3 = Theme.Field, Parent = r }, { Corner(8), Stroke() })
+				local btn = New("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(fieldW, 34), Position = UDim2.new(1, -(fieldW + 14), 0, (headH - 34) / 2), BackgroundColor3 = Theme.Field, Parent = r }, { Corner(8), Stroke() })
 				local btnText = Label({ Text = "None", TextSize = 12, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -38, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = btn })
 				local iconBox = New("Frame", { Size = UDim2.fromOffset(16, 16), Position = UDim2.new(1, -26, 0.5, -8), BackgroundTransparency = 1, Parent = btn })
 				Draw.updown(iconBox, Theme.SubText)
